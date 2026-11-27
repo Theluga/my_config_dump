@@ -1,9 +1,63 @@
+# ===== Configuration =====
+$script:ProfileConfig = @{
+	Lang = 'C.UTF-8'
+	NativeArgumentPassing = 'Standard'
+	PathSeparator = '/'
+	GnuUtilities = @('cat', 'grep', 'ls', 'man', 'find', 'cp', 'rm', 'mv')
+	NativeUtilityColor = 'auto'
+	GitColor = 'auto'
+	GitLogCount = 20
+	PromptColors = @{
+		Blue = 39
+		Green = 114
+		Yellow = 220
+		Red = 203
+		Cyan = 81
+		Orange = 208
+		Pink = 212
+	}
+	PromptIcons = @{
+		Git = [char]0xE0A0
+		Prompt = [char]0x276F
+		Up = [char]0x2191
+		Down = [char]0x2193
+	}
+	EditMode = 'Emacs'
+	HistorySaveStyle = 'SaveIncrementally'
+	MaximumHistoryCount = 50000
+	IgnoreHistoryLeadingSpace = $true
+	PredictionSource = 'History'
+	PredictionViewStyle = 'InlineView'
+	CompletionQueryItems = 100
+	SyntaxColors = @{
+		Command   = '#81A1C1'
+		Parameter = '#8FBCBB'
+		String    = '#A3BE8C'
+		Operator  = '#ECEFF4'
+		Variable  = '#D8DEE9'
+		Number    = '#B48EAD'
+		Member    = '#88C0D0'
+		Comment   = '#616E88'
+		Error     = '#BF616A'
+	}
+	Keys = @{
+		HistoryBackward = 'UpArrow'
+		HistoryForward = 'DownArrow'
+		Completion = 'Tab'
+		NormalizePath = 'Ctrl+\'
+		BackwardWord = 'Ctrl+LeftArrow'
+		ForwardWord = 'Ctrl+RightArrow'
+		BackwardKillWord = 'Ctrl+Backspace'
+		KillWord = 'Ctrl+Delete'
+	}
+}
+
 # ===== 1. UTF-8 and Envs =====
 $OutputEncoding = [Console]::InputEncoding =
 	[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
-$env:LANG = "C.UTF-8"
-$env:PSNativeCommandArgumentPassing = 'Standard' # make PowerShell more linux like
+$env:LANG = $script:ProfileConfig.Lang
+$env:PSNativeCommandArgumentPassing = $script:ProfileConfig.NativeArgumentPassing # make PowerShell more linux like
 
 
 # ===== 2. Native ANSI Single-Line Prompt =====
@@ -12,33 +66,36 @@ $script:CachedGitInfo = ''
 function prompt {
 	$esc = [char]27
 	$reset = "$esc[0m"
-	$blue = "$esc[38;5;39m"
-	$green = "$esc[38;5;114m"
-	$yellow = "$esc[38;5;220m"
-	$red = "$esc[38;5;203m"
-	$cyan = "$esc[38;5;81m"
-	$orange = "$esc[38;5;208m"
-	$pink = "$esc[38;5;212m"
+	$colors = $script:ProfileConfig.PromptColors
+	$blue = "$esc[38;5;$($colors.Blue)m"
+	$green = "$esc[38;5;$($colors.Green)m"
+	$yellow = "$esc[38;5;$($colors.Yellow)m"
+	$red = "$esc[38;5;$($colors.Red)m"
+	$cyan = "$esc[38;5;$($colors.Cyan)m"
+	$orange = "$esc[38;5;$($colors.Orange)m"
+	$pink = "$esc[38;5;$($colors.Pink)m"
 
-	$path = (Get-Location).Path.Replace('\', '/')
+	$path = (Get-Location).Path.Replace('\', $script:ProfileConfig.PathSeparator)
 
-	# Generate symbols at runtime to avoid encoding issues.
-	$gitIcon = [char]0xE0A0
-	$promptIcon = [char]0x276F
-	$upIcon = [char]0x2191
-	$downIcon = [char]0x2193
+	$gitIcon = $script:ProfileConfig.PromptIcons.Git
+	$promptIcon = $script:ProfileConfig.PromptIcons.Prompt
+	$upIcon = $script:ProfileConfig.PromptIcons.Up
+	$downIcon = $script:ProfileConfig.PromptIcons.Down
 
 	$script:CachedGitInfo = ''
 
 	# Run every prompt so Git state updates immediately.
-	if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+	if (Get-Command git -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue) {
 		$status = @(
 			git status --porcelain=v1 --branch --untracked-files=normal 2>$null
 		)
 
 		if ($LASTEXITCODE -eq 0 -and $status.Count -gt 0) {
-			$branchLine = $status | Select-Object -First 1
-			$fileLines = @($status | Select-Object -Skip 1)
+			$branchLine = $status[0]
+			$fileLines = @()
+			if ($status.Count -gt 1) {
+				$fileLines = $status[1..($status.Count - 1)]
+			}
 
 			$ahead = 0
 			$behind = 0
@@ -239,30 +296,68 @@ function which {
 			$path = if ($_.Path) { $_.Path } else { $_.Definition }
 
 			if ($path) {
-				$path.Replace('\', '/') # -replace '\.exe$', ''
+				$path.Replace('\', $script:ProfileConfig.PathSeparator) # -replace '\.exe$', ''
 			}
 		}
 }
 
-$gnu_alias = @('cat', 'grep', 'ls', 'man', 'find', 'cp', 'rm', 'mv')
+$gnu_alias = $script:ProfileConfig.GnuUtilities
 
 foreach ($name in $gnu_alias) {
-	$cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
-		   Select-Object -First 1
+	$cmd = Get-Command $name -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
 
 	if ($cmd) {
-		$exe = $cmd.Path.Replace('\', '/')
-		Remove-Item "Alias:\$name" -Force -ErrorAction SilentlyContinue
-		Remove-Item "Function:\$name" -Force -ErrorAction SilentlyContinue
-		Set-Alias -Name $name -Value $exe -Option AllScope
+		$exe = $cmd.Path.Replace('\', $script:ProfileConfig.PathSeparator)
+		Remove-Item "Alias:\$name", "Function:\$name" -Force -ErrorAction SilentlyContinue
+		switch ($name) {
+			'ls' {
+				$script:GnuLsExecutable = $exe
+				function ls { & $script:GnuLsExecutable "--color=$($script:ProfileConfig.NativeUtilityColor)" @args }
+			}
+			'grep' {
+				$script:GnuGrepExecutable = $exe
+				function grep {
+					begin {
+						$executable = $script:GnuGrepExecutable
+						$colorArgument = "--color=$($script:ProfileConfig.NativeUtilityColor)"
+						$nativeArgs = $args
+						$pipeline = { & $executable $colorArgument @nativeArgs }.GetNewClosure().GetSteppablePipeline($MyInvocation.CommandOrigin)
+						$pipeline.Begin($MyInvocation.ExpectingInput, $ExecutionContext)
+					}
+					process { $pipeline.Process($_) }
+					end { $pipeline.End() }
+				}
+			}
+			default {
+				Set-Alias -Name $name -Value $exe -Option AllScope
+			}
+		}
+	}
+}
+
+# Add a session-only Git setting without replacing existing environment entries.
+$gitConfigCount = 0
+if ($env:GIT_CONFIG_COUNT -and
+	(-not [int]::TryParse($env:GIT_CONFIG_COUNT, [ref]$gitConfigCount) -or
+	 $gitConfigCount -lt 0 -or $gitConfigCount -eq [int]::MaxValue)) {
+	Write-Error 'Cannot enable Git color: GIT_CONFIG_COUNT is invalid.'
+} else {
+	$gitColorConfigured = $false
+	if ($gitConfigCount -gt 0) {
+		$gitColorIndex = $gitConfigCount - 1
+		$lastGitConfigKey = [Environment]::GetEnvironmentVariable("GIT_CONFIG_KEY_$gitColorIndex", 'Process')
+		$lastGitConfigValue = [Environment]::GetEnvironmentVariable("GIT_CONFIG_VALUE_$gitColorIndex", 'Process')
+		$gitColorConfigured = $lastGitConfigKey -eq 'color.ui' -and $lastGitConfigValue -eq $script:ProfileConfig.GitColor
+	}
+	if (-not $gitColorConfigured) {
+		[Environment]::SetEnvironmentVariable("GIT_CONFIG_KEY_$gitConfigCount", 'color.ui', 'Process')
+		[Environment]::SetEnvironmentVariable("GIT_CONFIG_VALUE_$gitConfigCount", $script:ProfileConfig.GitColor, 'Process')
+		$env:GIT_CONFIG_COUNT = [string]($gitConfigCount + 1)
 	}
 }
 
 # Remove aliases that would override Git functions
-Remove-Item Alias:gc  -Force -ErrorAction SilentlyContinue
-Remove-Item Alias:gps -Force -ErrorAction SilentlyContinue
-Remove-Item Alias:gl  -Force -ErrorAction SilentlyContinue
-Remove-Item Alias:gcm -Force -ErrorAction SilentlyContinue
+Remove-Item Alias:gc, Alias:gps, Alias:gl, Alias:gcm -Force -ErrorAction SilentlyContinue
 
 # Git aliases
 function g   { git @args }
@@ -270,7 +365,7 @@ function gs  { git status --short --branch @args }
 function gst { git status @args }
 function gd  { git diff @args }
 function gds { git diff --staged @args }
-function gl  { git log --oneline --decorate -20 @args }
+function gl  { git log --oneline --decorate "-$($script:ProfileConfig.GitLogCount)" @args }
 function gpl { git pull @args }
 function gps { git push @args }
 function gco { git checkout @args }
@@ -286,35 +381,20 @@ function gcm { git commit -m @args }
 
 Import-Module PSReadLine -ErrorAction SilentlyContinue
 
-# não salvar comandos iniciando com espaço no histórico
-Set-PSReadLineOption -AddToHistoryHandler {
+# Persistent history, similar to Zsh.
+Set-PSReadLineOption -EditMode $script:ProfileConfig.EditMode -HistorySaveStyle $script:ProfileConfig.HistorySaveStyle -MaximumHistoryCount $script:ProfileConfig.MaximumHistoryCount -CompletionQueryItems $script:ProfileConfig.CompletionQueryItems -AddToHistoryHandler {
 	param($line)
-	return -not $line.StartsWith(' ')
+	return -not $script:ProfileConfig.IgnoreHistoryLeadingSpace -or -not $line.StartsWith(' ')
 }
 
-# Persistent history, similar to Zsh
-Set-PSReadLineOption -EditMode Emacs
-Set-PSReadLineOption -HistorySaveStyle SaveIncrementally
-Set-PSReadLineOption -MaximumHistoryCount 50000
-
-# Inline autosuggestions from history
+# Autosuggestions
 try {
-	Set-PSReadLineOption -PredictionSource History
-	Set-PSReadLineOption -PredictionViewStyle InlineView
+	Set-PSReadLineOption -PredictionSource $script:ProfileConfig.PredictionSource
+	Set-PSReadLineOption -PredictionViewStyle $script:ProfileConfig.PredictionViewStyle
 } catch {}
 
 # Syntax highlighting: Nord-inspired colors
-Set-PSReadLineOption -Colors @{
-	Command   = '#81A1C1'
-	Parameter = '#8FBCBB'
-	String	= '#A3BE8C'
-	Operator  = '#ECEFF4'
-	Variable  = '#D8DEE9'
-	Number	= '#B48EAD'
-	Member	= '#88C0D0'
-	Comment   = '#616E88'
-	Error	 = '#BF616A'
-}
+Set-PSReadLineOption -Colors $script:ProfileConfig.SyntaxColors
 
 
 # ===== 5. Substring Search + RAM Cached History =====
@@ -335,9 +415,7 @@ function Get-CachedHistory {
 	$allHistory = @()
 
 	if ($historyPath -and (Test-Path -LiteralPath $historyPath)) {
-		$allHistory = @(
-			Get-Content -LiteralPath $historyPath -Encoding UTF8 -ErrorAction SilentlyContinue
-		)
+		$allHistory = @((Get-Content -LiteralPath $historyPath -Encoding UTF8 -ReadCount 0 -ErrorAction SilentlyContinue))
 	}
 
 	[array]::Reverse($allHistory)
@@ -375,12 +453,12 @@ function Invoke-SubstringHistorySearch {
 			$matches = $allHistory
 		} else {
 			$matches = @(
-				$allHistory | Where-Object {
+				@($allHistory).Where({
 					$_.IndexOf(
 						$line,
 						[System.StringComparison]::OrdinalIgnoreCase
 					) -ge 0
-				}
+				})
 			)
 		}
 
@@ -431,24 +509,20 @@ function Invoke-SubstringHistorySearch {
 	)
 }
 
-Set-PSReadLineKeyHandler -Key UpArrow -ScriptBlock {
+Set-PSReadLineKeyHandler -Key $script:ProfileConfig.Keys.HistoryBackward -ScriptBlock {
 	param($key, $arg)
 	Invoke-SubstringHistorySearch -Direction Backward
 }
 
-Set-PSReadLineKeyHandler -Key DownArrow -ScriptBlock {
+Set-PSReadLineKeyHandler -Key $script:ProfileConfig.Keys.HistoryForward -ScriptBlock {
 	param($key, $arg)
 	Invoke-SubstringHistorySearch -Direction Forward
 }
 
 # ===== Tab Completion + Path Separators =====
 
-Set-PSReadLineOption -CompletionQueryItems 100
-# Show all completion candidates without a yes/no prompt.
-# Set-PSReadLineOption -CompletionQueryItems ([int]::MaxValue)
-
-# Tab: menu completion, then convert \ to /
-Set-PSReadLineKeyHandler -Key Tab -ScriptBlock {
+# Menu completion followed by path normalization
+Set-PSReadLineKeyHandler -Key $script:ProfileConfig.Keys.Completion -ScriptBlock {
 	param($key, $arg)
 
 	[Microsoft.PowerShell.PSConsoleReadLine]::MenuComplete($key, $arg)
@@ -460,7 +534,7 @@ Set-PSReadLineKeyHandler -Key Tab -ScriptBlock {
 		[ref]$line, [ref]$cursor
 	)
 
-	$updated = $line.Replace('\', '/')
+	$updated = $line.Replace('\', $script:ProfileConfig.PathSeparator)
 
 	if ($updated -cne $line) {
 		[Microsoft.PowerShell.PSConsoleReadLine]::Replace(
@@ -472,8 +546,8 @@ Set-PSReadLineKeyHandler -Key Tab -ScriptBlock {
 	}
 }
 
-# Ctrl+\ : convert existing backslashes to forward slashes
-Set-PSReadLineKeyHandler -Chord 'Ctrl+\' -ScriptBlock {
+# Normalize existing backslashes in the current line
+Set-PSReadLineKeyHandler -Chord $script:ProfileConfig.Keys.NormalizePath -ScriptBlock {
 	$line = ''
 	$cursor = 0
 
@@ -481,7 +555,7 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+\' -ScriptBlock {
 		[ref]$line, [ref]$cursor
 	)
 
-	$updated = $line.Replace('\', '/')
+	$updated = $line.Replace('\', $script:ProfileConfig.PathSeparator)
 
 	[Microsoft.PowerShell.PSConsoleReadLine]::Replace(
 		0, $line.Length, $updated
@@ -493,7 +567,7 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+\' -ScriptBlock {
 }
 
 # Word navigation and deletion
-Set-PSReadLineKeyHandler -Chord 'Ctrl+LeftArrow' -Function BackwardWord
-Set-PSReadLineKeyHandler -Chord 'Ctrl+RightArrow' -Function ForwardWord
-Set-PSReadLineKeyHandler -Chord 'Ctrl+Backspace' -Function BackwardKillWord
-Set-PSReadLineKeyHandler -Chord 'Ctrl+Delete' -Function KillWord
+Set-PSReadLineKeyHandler -Chord $script:ProfileConfig.Keys.BackwardWord -Function BackwardWord
+Set-PSReadLineKeyHandler -Chord $script:ProfileConfig.Keys.ForwardWord -Function ForwardWord
+Set-PSReadLineKeyHandler -Chord $script:ProfileConfig.Keys.BackwardKillWord -Function BackwardKillWord
+Set-PSReadLineKeyHandler -Chord $script:ProfileConfig.Keys.KillWord -Function KillWord
