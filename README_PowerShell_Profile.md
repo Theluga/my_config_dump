@@ -1,4 +1,169 @@
+First in English, Depois em português.
 ![Exemplo do terminal personalizado](terminal.png)
+
+# PowerShell Profile
+
+A PowerShell profile with a Git-aware prompt, GNU command shortcuts, PSReadLine
+customizations, and substring history search.
+
+## Installation
+
+Requires PowerShell 5.1 or later, PSReadLine, Git, an ANSI-compatible terminal,
+and a Nerd Font for the default Git icon. GNU utilities must be on `PATH` to use
+their shortcuts.
+
+Create your profile if necessary:
+
+```powershell
+New-Item -ItemType Directory -Path (Split-Path -Parent $PROFILE) -Force | Out-Null
+if (-not (Test-Path -LiteralPath $PROFILE)) {
+    New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+}
+notepad $PROFILE
+```
+
+Add a line to the profile that dot-sources this repository's profile, replacing
+the path with its location on your computer:
+
+```powershell
+. 'C:\path\to\Powershell_Profile\Microsoft.PowerShell_profile.ps1'
+```
+
+Restart PowerShell or run `. $PROFILE` to load it.
+
+## Configuration
+
+Edit the `Configuration` section at the top of
+[`Microsoft.PowerShell_profile.ps1`](Microsoft.PowerShell_profile.ps1), then
+restart PowerShell. Restarting also clears old key bindings and aliases when
+you remove or change them.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `Lang` | `C.UTF-8` | Sets the `LANG` environment variable. |
+| `NativeArgumentPassing` | `Standard` | Sets the `PSNativeCommandArgumentPassing` environment variable. This is separate from PowerShell's `$PSNativeCommandArgumentPassing` preference variable. |
+| `PathSeparator` | `/` | Use `/` or `\` for displayed paths, `which` output, executable paths, and path-normalization shortcuts. |
+| `GnuUtilities` | `cat`, `grep`, `ls`, `man`, `find`, `cp`, `rm`, `mv` | Executable names to discover on `PATH`. |
+| `NativeUtilityColor` | `auto` | Default `ls` and `grep` color mode: `auto`, `always`, or `never`. |
+| `GitColor` | `auto` | Session-only Git `color.ui` value, such as `auto`, `always`, or `never`. |
+| `GitLogCount` | `20` | Number of commits shown by `gl` by default. |
+| `PromptColors` | ANSI 256-color indices | Colors used by the prompt; see the default roles below. |
+| `PromptIcons` | Git, prompt, up and down symbols | Prompt symbols, expressed as Unicode characters or strings. |
+| `EditMode` | `Emacs` | PSReadLine editing mode. |
+| `HistorySaveStyle` | `SaveIncrementally` | PSReadLine history persistence mode. |
+| `MaximumHistoryCount` | `50000` | Maximum PSReadLine history entries. |
+| `IgnoreHistoryLeadingSpace` | `$true` | Skip saving commands that start with a space. |
+| `PredictionSource` | `History` | PSReadLine prediction source. |
+| `PredictionViewStyle` | `InlineView` | PSReadLine prediction display. |
+| `CompletionQueryItems` | `100` | Candidate count at which completion prompts before displaying results. Use `[int]::MaxValue` to effectively disable the prompt. |
+| `SyntaxColors` | Nord-inspired hex colors | PSReadLine syntax-highlighting colors. |
+| `Keys` | See keyboard shortcuts below | PSReadLine key or chord assigned to each action. |
+
+Use values supported by your installed PSReadLine version for its settings and
+key chords. Prediction settings may be unavailable in older versions or
+unsupported hosts.
+
+## Prompt
+
+The prompt shows the current path, followed by Git information when inside a
+repository, then a prompt symbol on the next line. Git status is refreshed on
+every prompt; this may take longer in large repositories.
+
+Default prompt colors are ANSI 256-color indices:
+
+| `PromptColors` key | Default | Usage |
+|---|---:|---|
+| `Blue` | 39 | Current path |
+| `Green` | 114 | Clean branch and staged changes |
+| `Yellow` | 220 | Changed branch, unstaged modifications, and untracked files |
+| `Red` | 203 | Unstaged deletions and conflicts |
+| `Cyan` | 81 | Ahead count |
+| `Orange` | 208 | Behind count |
+| `Pink` | 212 | Prompt symbol |
+
+The branch is yellow if tracked or untracked changes exist, otherwise green.
+Detached HEAD displays the short commit hash. Counts identify staged and
+unstaged deletions (`-`), modifications (`~`), staged additions (`+`),
+untracked files (`?`), staged renames or copies (`>`), and conflicts (`!`).
+Ahead and behind counts use the configurable up and down symbols.
+
+## Commands and colors
+
+The profile looks up each name in `GnuUtilities` on `PATH`. If an executable is
+found, it replaces an existing alias or function with that name. `ls` and
+`grep` are wrappers that add the configured color mode; the other names become
+aliases. Missing executables leave existing commands unchanged. Ensure the
+first matching `ls` and `grep` support GNU `--color`.
+
+With the default `auto` mode, color is used when the utility detects a terminal,
+but not for redirected output. Override the default per command:
+
+```powershell
+grep --color=always pattern file.txt
+grep --color=never pattern file.txt
+ls --color=never
+```
+
+Git's `color.ui` is set for the current process through `GIT_CONFIG_COUNT`,
+without modifying Git configuration files or replacing existing environment
+entries. Git's command-specific color settings and `git -c color.ui=...` can
+override it. An invalid existing `GIT_CONFIG_COUNT` produces an error.
+
+`which name` lists matching PowerShell commands and their paths or definitions.
+
+The following Git shortcuts pass additional arguments through to Git:
+
+| Shortcut | Command |
+|---|---|
+| `g` | `git` |
+| `gs` / `gst` | `git status --short --branch` / `git status` |
+| `gd` / `gds` | `git diff` / `git diff --staged` |
+| `gl` | `git log --oneline --decorate -20` by default |
+| `gpl` / `gps` | `git pull` / `git push` |
+| `gco` / `gcp` / `gsw` | `git checkout` / `git cherry-pick` / `git switch` |
+| `gb` / `ga` | `git branch` / `git add` |
+| `gc` / `gcm` | `git commit` / `git commit -m` |
+
+## History and completion
+
+PSReadLine saves history incrementally by default. A command starting with a
+space is not saved when `IgnoreHistoryLeadingSpace` is enabled.
+
+Up and down search the persisted history file, newest first. Empty input browses
+all entries; otherwise the current input is matched anywhere, ignoring case.
+Up cycles past the oldest match to the newest; down past the newest restores the
+original input. The history file is read when a new search starts, and its
+results are kept in memory while cycling.
+
+Tab opens menu completion and normalizes backslashes to `PathSeparator`.
+
+## Keyboard shortcuts
+
+| `Keys` setting | Default | Action |
+|---|---|---|
+| `HistoryBackward` | `UpArrow` | Search older matching history |
+| `HistoryForward` | `DownArrow` | Search newer matching history |
+| `Completion` | `Tab` | Menu completion and path normalization |
+| `NormalizePath` | `Ctrl+\` | Normalize backslashes in the current line |
+| `BackwardWord` | `Ctrl+LeftArrow` | Move backward one word |
+| `ForwardWord` | `Ctrl+RightArrow` | Move forward one word |
+| `BackwardKillWord` | `Ctrl+Backspace` | Delete the previous word |
+| `KillWord` | `Ctrl+Delete` | Delete the next word |
+
+## Performance and verification
+
+Startup batches PSReadLine settings and stops executable searches after the
+first match. History reads are batched and filtering avoids a per-line
+PowerShell pipeline. Prompt Git status remains live rather than cached.
+
+Check the commands and history path:
+
+```powershell
+Get-Command git, ls, grep, cat
+Get-Module PSReadLine -ListAvailable
+(Get-PSReadLineOption).HistorySavePath
+```
+
 
 # Perfil do PowerShell
 
